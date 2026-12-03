@@ -16,7 +16,8 @@ type OutburstTriggerOption =
   | "Fatigue"
   | "Sensory overload"
   | "Communication"
-  | "Atomoxetine";
+  | "Atomoxetine"
+  | "No Clue";
 type MorningMedicationKey =
   | "leucovorin"
   | "speakd_omega3"
@@ -181,6 +182,7 @@ const outburstTriggerOptions: Exclude<OutburstTriggerOption, "">[] = [
   "Sensory overload",
   "Communication",
   "Atomoxetine",
+  "No Clue",
 ];
 
 const createOutburstEntry = (): OutburstEntry => ({

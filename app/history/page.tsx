@@ -31,7 +31,8 @@ type OutburstTriggerOption =
   | "Fatigue"
   | "Sensory overload"
   | "Communication"
-  | "Atomoxetine";
+  | "Atomoxetine"
+  | "No Clue";
 type MedicationKey =
   | "leucovorin"
   | "speakd_omega3"
@@ -173,6 +174,7 @@ const triggerColorMap: Record<OutburstTriggerOption, string> = {
   "Sensory overload": "#ec4899",
   Communication: "#f59e0b",
   Atomoxetine: "#14b8a6",
+  "No Clue": "#a3a3a3",
 };
 
 const formatDateShort = (value: string) => {
@@ -520,6 +522,7 @@ export default function HistoryPage() {
       "Sensory overload": 0,
       Communication: 0,
       Atomoxetine: 0,
+      "No Clue": 0,
     };
 
     rows.forEach((row) => {
