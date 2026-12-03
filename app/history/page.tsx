@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/lib/supabase";
+import AIInsightsPanel from "./AIInsightsPanel";
 
 type MoodOption = "Calm" | "Happy" | "Irritable" | "Energetic";
 type AppetiteOption = "Low" | "Normal" | "High";
@@ -654,6 +655,8 @@ export default function HistoryPage() {
             </Link>
           </div>
         </header>
+
+        <AIInsightsPanel />
 
         {loading && (
           <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-200 sm:p-6">
