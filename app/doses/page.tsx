@@ -117,25 +117,9 @@ export default function DosesPage() {
     <main className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="mx-auto w-full max-w-4xl space-y-4">
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-200 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              Manage Dose Changes
-            </h1>
-            <div className="flex gap-2">
-              <Link
-                href="/"
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-              >
-                Back to Daily Log
-              </Link>
-              <Link
-                href="/history"
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-              >
-                View History
-              </Link>
-            </div>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+            Manage Dose Changes
+          </h1>
 
           <form onSubmit={handleSubmit} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>

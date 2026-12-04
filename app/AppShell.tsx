@@ -10,8 +10,20 @@ import { ChildProvider, useChildContext } from "./ChildProvider";
 const UNGATED_PREFIXES = ["/login", "/auth"];
 const NO_CHILD_REQUIRED_PREFIXES = ["/settings", "/invite"];
 
+const NAV_ITEMS = [
+  { href: "/", label: "Log", fullLabel: "Daily Log" },
+  { href: "/history", label: "History", fullLabel: "History" },
+  { href: "/training", label: "Training", fullLabel: "Training" },
+  { href: "/checklists", label: "Lists", fullLabel: "Checklists" },
+  { href: "/doses", label: "Doses", fullLabel: "Doses" },
+  { href: "/settings", label: "Settings", fullLabel: "Settings" },
+] as const;
+
 const matchesPrefix = (path: string, prefixes: string[]) =>
   prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+
+const isActivePath = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
 export function ChildAvatar({
   nickname,
@@ -46,59 +58,117 @@ function FullScreenMessage({ children }: { children: ReactNode }) {
   );
 }
 
-function TopBar() {
+function ChildSwitcher() {
   const { childList, activeChild, selectChild } = useChildContext();
 
   return (
-    <div className="border-b border-gray-200 bg-white">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2">
-          {activeChild && <ChildAvatar nickname={activeChild.nickname} avatar={activeChild.avatar} size="sm" />}
-          {childList.length > 1 ? (
-            <select
-              aria-label="Select child"
-              value={activeChild?.id ?? ""}
-              onChange={(event) => selectChild(event.target.value)}
-              className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm font-medium text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300"
-            >
-              {childList.map((child) => (
-                <option key={child.id} value={child.id}>
-                  {child.nickname}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="truncate text-sm font-semibold text-gray-900">
-              {activeChild?.nickname ?? "No child selected"}
-            </span>
-          )}
-        </div>
-        <nav className="flex flex-wrap items-center gap-1">
-          {[
-            { href: "/", label: "Daily Log" },
-            { href: "/history", label: "History" },
-            { href: "/training", label: "Training" },
-            { href: "/checklists", label: "Checklists" },
-            { href: "/doses", label: "Doses" },
-            { href: "/settings", label: "Settings" },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="rounded-lg px-2 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
-            >
-              {item.label}
-            </Link>
+    <div className="flex min-w-0 items-center gap-2">
+      {activeChild && <ChildAvatar nickname={activeChild.nickname} avatar={activeChild.avatar} size="sm" />}
+      {childList.length > 1 ? (
+        <select
+          aria-label="Select child"
+          value={activeChild?.id ?? ""}
+          onChange={(event) => selectChild(event.target.value)}
+          className="max-w-[10rem] truncate rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm font-medium text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300 sm:max-w-xs"
+        >
+          {childList.map((child) => (
+            <option key={child.id} value={child.id}>
+              {child.nickname}
+            </option>
           ))}
+        </select>
+      ) : (
+        <span className="truncate text-sm font-semibold text-gray-900">
+          {activeChild?.nickname ?? "No child selected"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function TopBar() {
+  const pathname = usePathname();
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-gray-200/80 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        <ChildSwitcher />
+
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+          {NAV_ITEMS.map((item) => {
+            const active = isActivePath(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                  active
+                    ? "bg-slate-900 text-white"
+                    : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                }`}
+              >
+                {item.fullLabel}
+              </Link>
+            );
+          })}
           <button
             type="button"
             onClick={() => void signOut()}
-            className="rounded-lg px-2 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
+            className="ml-1 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
           >
             Sign out
           </button>
         </nav>
+
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition hover:bg-gray-100 md:hidden"
+        >
+          Sign out
+        </button>
       </div>
+    </header>
+  );
+}
+
+function BottomTabs() {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <ul className="mx-auto grid max-w-5xl grid-cols-6 gap-0.5 px-1 pt-1">
+        {NAV_ITEMS.map((item) => {
+          const active = isActivePath(pathname, item.href);
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center justify-center rounded-lg px-1 py-2 text-[11px] font-medium leading-tight transition ${
+                  active ? "bg-slate-900 text-white" : "text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function ShellChrome({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-h-screen bg-gray-100">
+      <TopBar />
+      <div className="pb-20 md:pb-0">{children}</div>
+      <BottomTabs />
     </div>
   );
 }
@@ -191,7 +261,7 @@ function FirstChildOnboarding() {
   const { refreshChildren } = useChildContext();
 
   return (
-    <main className="min-h-screen bg-gray-100 p-4 sm:p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto w-full max-w-md rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 sm:p-8">
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">Add your first child</h1>
         <p className="mt-1 text-sm text-gray-600">
@@ -224,31 +294,28 @@ function Gate({ children }: { children: ReactNode }) {
 
   if (matchesPrefix(pathname, NO_CHILD_REQUIRED_PREFIXES)) {
     return (
-      <>
-        <TopBar />
+      <ShellChrome>
         {children}
-      </>
+      </ShellChrome>
     );
   }
 
   if (!activeChild) {
     return (
-      <>
-        <TopBar />
+      <ShellChrome>
         {error ? <FullScreenMessage>Unable to load your children: {error}</FullScreenMessage> : <FirstChildOnboarding />}
-      </>
+      </ShellChrome>
     );
   }
 
   return (
-    <>
-      <TopBar />
+    <ShellChrome>
       {configLoaded ? (
         <div key={activeChild.id}>{children}</div>
       ) : (
         <FullScreenMessage>Loading {activeChild.nickname}&apos;s settings...</FullScreenMessage>
       )}
-    </>
+    </ShellChrome>
   );
 }
 

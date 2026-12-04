@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   Bar,
   CartesianGrid,
@@ -598,22 +597,12 @@ export default function HistoryPage() {
     <main className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="mx-auto w-full max-w-4xl space-y-4">
         <header className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-200 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-                Daily History
-              </h1>
-              <p className="mt-1 text-sm text-gray-600">
-                Sleep quality and morning mood trends over time.
-              </p>
-            </div>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              Back to Daily Log
-            </Link>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+            Daily History
+          </h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Sleep quality and morning mood trends over time.
+          </p>
         </header>
 
         <AIInsightsPanel />

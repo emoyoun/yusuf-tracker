@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useActiveChild } from "../ChildProvider";
@@ -387,23 +386,15 @@ export default function TrainingPlans() {
                 Follow a plan and record {child.nickname}&apos;s progress each day.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => setShowImporter((current) => !current)}
-                  className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
-                >
-                  {showImporter ? "Cancel Import" : "Add Plan from CSV"}
-                </button>
-              )}
-              <Link
-                href="/"
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setShowImporter((current) => !current)}
+                className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
               >
-                Back to Daily Log
-              </Link>
-            </div>
+                {showImporter ? "Cancel Import" : "Add Plan from CSV"}
+              </button>
+            )}
           </div>
 
           {showImporter && (

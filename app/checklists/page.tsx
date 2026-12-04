@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useActiveChild } from "../ChildProvider";
@@ -216,23 +215,13 @@ export default function ChecklistsPage() {
     <main className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="mx-auto w-full max-w-4xl space-y-4">
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-200 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-                {child.nickname}&apos;s Checklists
-              </h1>
-              <p className="mt-1 text-sm text-gray-600">
-                Pick a checklist and manage items directly from here.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Link
-                href="/"
-                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-              >
-                Back to Daily Log
-              </Link>
-            </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+              {child.nickname}&apos;s Checklists
+            </h1>
+            <p className="mt-1 text-sm text-gray-600">
+              Pick a checklist and manage items directly from here.
+            </p>
           </div>
 
           {error && <p className="mt-4 text-sm text-red-600">Unable to load data: {error}</p>}
