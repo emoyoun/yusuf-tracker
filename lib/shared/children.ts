@@ -44,6 +44,30 @@ export const canEditRole = (role: ChildRole | null | undefined) =>
 
 export const childAvatarOptions = ["🙂", "🦁", "🐻", "🐯", "🦊", "🐼", "🐨", "🐸", "🦄", "🚀", "⭐", "🌈"];
 
+/** UI-only starter ideas for new profiles. Not inserted automatically. */
+export const EXAMPLE_TRIGGERS = [
+  "Sensory overload",
+  "Transition / routine change",
+  "Hunger",
+  "Fatigue",
+  "Loud noise",
+  "Waiting",
+  "Sibling conflict",
+  "Screen time ending",
+  "Communication frustration",
+  "Crowded places",
+  "No Clue",
+] as const;
+
+/** UI-only starter ideas for new profiles. Not inserted automatically. */
+export const EXAMPLE_MEDICATIONS = [
+  { label: "Melatonin", unit: "mg" },
+  { label: "Omega-3", unit: "ml" },
+  { label: "Multivitamin", unit: "tablets" },
+  { label: "Probiotic", unit: "gummies" },
+  { label: "Magnesium", unit: "mg" },
+] as const;
+
 const TRIGGER_PALETTE = [
   "#3b82f6",
   "#22c55e",

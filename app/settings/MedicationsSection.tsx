@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   canEditRole,
+  EXAMPLE_MEDICATIONS,
   medicationKeyFromLabel,
   type ChildMedication,
   type ChildSummary,
@@ -127,37 +128,47 @@ export default function MedicationsSection({ child }: { child: ChildSummary }) {
     await refreshConfig();
   };
 
-  const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!supabase) return;
-    const label = newLabel.trim();
-    const unit = newUnit.trim() || "mg";
-    if (!label) return;
+  const addMedication = async (label: string, unit: string) => {
+    if (!supabase) return false;
+    const trimmedLabel = label.trim();
+    const trimmedUnit = unit.trim() || "mg";
+    if (!trimmedLabel) return false;
 
     setSaving(true);
     const { error: insertError } = await supabase.from("child_medications").insert({
       child_id: child.id,
-      key: uniqueKey(label, medications),
-      label,
-      default_unit: unit,
+      key: uniqueKey(trimmedLabel, medications),
+      label: trimmedLabel,
+      default_unit: trimmedUnit,
       sort_order: active.length,
     });
     setSaving(false);
 
     if (insertError) {
       setError(insertError.message);
-      return;
+      return false;
     }
     setError(null);
-    setNewLabel("");
     await refreshConfig();
+    return true;
   };
+
+  const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!(await addMedication(newLabel, newUnit))) return;
+    setNewLabel("");
+  };
+
+  const existingLabels = new Set(medications.map((med) => med.label.toLowerCase()));
+  const unusedExamples = EXAMPLE_MEDICATIONS.filter(
+    (example) => !existingLabels.has(example.label.toLowerCase()),
+  );
 
   return (
     <Section
       id="medications"
       title="Medications and supplements"
-      description="These show up as checkboxes in the daily log and in dose changes. Archiving hides one without touching past logs."
+      description="These show up as checkboxes in the daily log and in dose changes. New profiles start empty — add only what your child actually takes. Archiving hides one without touching past logs."
     >
       <datalist id="medication-units">
         {UNIT_SUGGESTIONS.map((unit) => (
@@ -168,7 +179,9 @@ export default function MedicationsSection({ child }: { child: ChildSummary }) {
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
       {active.length === 0 ? (
-        <p className="text-sm text-gray-600">No medications yet.</p>
+        <p className="text-sm text-gray-600">
+          No medications yet. Add your own below, or tap an example to start.
+        </p>
       ) : (
         <ul className="divide-y divide-gray-100">
           {active.map((med, index) => (
@@ -183,6 +196,30 @@ export default function MedicationsSection({ child }: { child: ChildSummary }) {
             />
           ))}
         </ul>
+      )}
+
+      {canEdit && unusedExamples.length > 0 && (
+        <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+            Examples (not added yet)
+          </p>
+          <p className="mt-1 text-xs text-gray-600">
+            Generic starting ideas only. Tap one to add it — nothing is saved until you choose.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {unusedExamples.map((example) => (
+              <button
+                key={example.label}
+                type="button"
+                disabled={saving}
+                onClick={() => void addMedication(example.label, example.unit)}
+                className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                + {example.label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {canEdit && (

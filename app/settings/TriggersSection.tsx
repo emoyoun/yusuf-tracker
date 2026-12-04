@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import {
   canEditRole,
   colorForTrigger,
+  EXAMPLE_TRIGGERS,
   type ChildSummary,
   type ChildTrigger,
 } from "@/lib/shared/children";
@@ -131,31 +132,41 @@ export default function TriggersSection({ child }: { child: ChildSummary }) {
     await refreshConfig();
   };
 
-  const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!supabase || !newLabel.trim()) return;
+  const addTrigger = async (label: string) => {
+    if (!supabase || !label.trim()) return false;
 
     setSaving(true);
     const { error: rpcError } = await supabase.rpc("add_child_trigger", {
       p_child_id: child.id,
-      p_label: newLabel,
+      p_label: label,
     });
     setSaving(false);
 
     if (rpcError) {
       setError(rpcError.message);
-      return;
+      return false;
     }
     setError(null);
-    setNewLabel("");
     await refreshConfig();
+    return true;
   };
+
+  const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!(await addTrigger(newLabel))) return;
+    setNewLabel("");
+  };
+
+  const existingLabels = new Set(triggers.map((trigger) => trigger.label.toLowerCase()));
+  const unusedExamples = EXAMPLE_TRIGGERS.filter(
+    (label) => !existingLabels.has(label.toLowerCase()),
+  );
 
   return (
     <Section
       id="triggers"
       title="Outburst triggers"
-      description="The choices offered when logging an outburst. Caregivers can also add one right from the daily log."
+      description="The choices offered when logging an outburst. Caregivers can also add one right from the daily log. New profiles start empty — add only what fits your child."
     >
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
 
@@ -172,7 +183,9 @@ export default function TriggersSection({ child }: { child: ChildSummary }) {
       )}
 
       {active.length === 0 ? (
-        <p className="text-sm text-gray-600">No triggers yet.</p>
+        <p className="text-sm text-gray-600">
+          No triggers yet. Add your own below, or tap an example to start.
+        </p>
       ) : (
         <ul className="divide-y divide-gray-100">
           {active.map((trigger, index) => (
@@ -189,6 +202,30 @@ export default function TriggersSection({ child }: { child: ChildSummary }) {
             />
           ))}
         </ul>
+      )}
+
+      {canEdit && unusedExamples.length > 0 && (
+        <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3">
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+            Examples (not added yet)
+          </p>
+          <p className="mt-1 text-xs text-gray-600">
+            Common patterns for autistic children. Tap one to add it — only what you choose is saved.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {unusedExamples.map((label) => (
+              <button
+                key={label}
+                type="button"
+                disabled={saving}
+                onClick={() => void addTrigger(label)}
+                className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                + {label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {canEdit && (

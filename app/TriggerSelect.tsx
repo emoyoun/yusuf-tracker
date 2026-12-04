@@ -98,6 +98,25 @@ export default function TriggerSelect({
     );
   }
 
+  if (options.length === 0 && !adding) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-gray-600">
+          No triggers yet. Add one here, or open Settings for common examples.
+        </p>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+          >
+            + Add trigger...
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <select
       value={value}

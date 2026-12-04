@@ -195,8 +195,9 @@ function FirstChildOnboarding() {
       <div className="mx-auto w-full max-w-md rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 sm:p-8">
         <h1 className="text-2xl font-bold tracking-tight text-gray-900">Add your first child</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Each child gets their own daily log, medications, triggers, and history. If someone already
-          tracks your child here, ask them for an invite link instead.
+          Each child gets their own daily log, medications, triggers, and history. New profiles start
+          empty — you&apos;ll add medications and triggers in Settings. If someone already tracks your
+          child here, ask them for an invite link instead.
         </p>
         <div className="mt-6">
           <AddChildForm onCreated={(childId) => refreshChildren(childId)} submitLabel="Start tracking" />
