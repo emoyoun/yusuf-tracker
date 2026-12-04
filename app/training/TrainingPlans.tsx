@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useActiveChild } from "../ChildProvider";
 
 type TrainingPlan = {
   id: string;
@@ -170,6 +171,7 @@ const inputForPrompt = (
 };
 
 export default function TrainingPlans() {
+  const { child, canEdit } = useActiveChild();
   const today = useMemo(() => getTorontoDate(), []);
   const [selectedDate, setSelectedDate] = useState(today);
   const [plans, setPlans] = useState<TrainingPlan[]>([]);
@@ -197,6 +199,7 @@ export default function TrainingPlans() {
       const { data, error: queryError } = await supabase
         .from("training_plans")
         .select("id, name, description")
+        .eq("child_id", child.id)
         .eq("is_archived", false)
         .order("created_at", { ascending: true });
 
@@ -214,7 +217,7 @@ export default function TrainingPlans() {
     };
 
     void loadPlans();
-  }, []);
+  }, [child.id]);
 
   useEffect(() => {
     const loadPlanForDate = async () => {
@@ -282,7 +285,7 @@ export default function TrainingPlans() {
   }, [items]);
 
   const saveProgress = async (itemId: string, progress: Progress) => {
-    if (!supabase) return;
+    if (!supabase || !canEdit) return;
     setSavingItemId(itemId);
 
     const { error: saveError } = await supabase.from("training_plan_progress").upsert(
@@ -305,6 +308,7 @@ export default function TrainingPlans() {
   };
 
   const toggleDone = (itemId: string) => {
+    if (!canEdit) return;
     const current = progressByItemId[itemId] ?? { is_done: false, log_value: "" };
     const next = { ...current, is_done: !current.is_done };
     setProgressByItemId((previous) => ({ ...previous, [itemId]: next }));
@@ -336,6 +340,7 @@ export default function TrainingPlans() {
       const { data: planData, error: planError } = await supabase
         .from("training_plans")
         .insert({
+          child_id: child.id,
           name: planName.trim(),
           source_filename: csvFile.name,
         })
@@ -379,17 +384,19 @@ export default function TrainingPlans() {
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-gray-900">Training Plans</h1>
               <p className="mt-1 text-sm text-gray-600">
-                Follow a plan and record Yusuf&apos;s progress each day.
+                Follow a plan and record {child.nickname}&apos;s progress each day.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setShowImporter((current) => !current)}
-                className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
-              >
-                {showImporter ? "Cancel Import" : "Add Plan from CSV"}
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowImporter((current) => !current)}
+                  className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+                >
+                  {showImporter ? "Cancel Import" : "Add Plan from CSV"}
+                </button>
+              )}
               <Link
                 href="/"
                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
@@ -540,7 +547,7 @@ export default function TrainingPlans() {
                               type="checkbox"
                               checked={progress.is_done}
                               onChange={() => toggleDone(item.id)}
-                              disabled={savingItemId === item.id}
+                              disabled={savingItemId === item.id || !canEdit}
                               aria-label={`Mark ${item.title} complete`}
                               className="mt-1 h-5 w-5 shrink-0 rounded border-gray-300 text-emerald-700 focus:ring-emerald-600"
                             />

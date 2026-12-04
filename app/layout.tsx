@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import AppShell from "./AppShell";
 import ServiceWorkerRegistration from "./ServiceWorkerRegistration";
 import "./globals.css";
 
@@ -48,7 +49,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <ServiceWorkerRegistration />
-        {children}
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

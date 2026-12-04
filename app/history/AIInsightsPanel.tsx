@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import type { AiInsightRecord, InsightConfidence } from "@/lib/ai/insight-schema";
+import { useActiveChild } from "../ChildProvider";
 
 type AnalyzeResponse =
   | { status: "created"; insight: AiInsightRecord }
@@ -37,6 +39,7 @@ const Spinner = () => (
 );
 
 export default function AIInsightsPanel() {
+  const { child, canEdit, isOwner } = useActiveChild();
   const [latest, setLatest] = useState<AiInsightRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -53,6 +56,7 @@ export default function AIInsightsPanel() {
     const { data, error: fetchError } = await supabase
       .from("ai_insights")
       .select("*")
+      .eq("child_id", child.id)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -63,7 +67,7 @@ export default function AIInsightsPanel() {
       setLatest((data as AiInsightRecord | null) ?? null);
     }
     setLoading(false);
-  }, []);
+  }, [child.id]);
 
   useEffect(() => {
     void loadLatest();
@@ -75,7 +79,11 @@ export default function AIInsightsPanel() {
     setNotice(null);
 
     try {
-      const response = await fetch("/api/analyze-patterns", { method: "POST" });
+      const response = await fetch("/api/analyze-patterns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ childId: child.id }),
+      });
       const body = (await response.json().catch(() => null)) as AnalyzeResponse | null;
 
       if (!body) {
@@ -105,16 +113,32 @@ export default function AIInsightsPanel() {
               : "Looks for same-day and delayed patterns across the last 30 days of logs."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void runAnalysis()}
-          disabled={running}
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-        >
-          {running && <Spinner />}
-          {running ? "Analyzing..." : "Run Analysis Now"}
-        </button>
+        {child.ai_insights_enabled && canEdit && (
+          <button
+            type="button"
+            onClick={() => void runAnalysis()}
+            disabled={running}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+          >
+            {running && <Spinner />}
+            {running ? "Analyzing..." : "Run Analysis Now"}
+          </button>
+        )}
       </div>
+
+      {!child.ai_insights_enabled && (
+        <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-gray-700">
+          AI insights are off for {child.nickname}. When turned on, recent logs are sent to Google
+          Gemini (without names or emails) to look for patterns.{" "}
+          {isOwner ? (
+            <Link href="/settings#child-profile" className="font-medium text-slate-900 underline">
+              Turn on in Settings
+            </Link>
+          ) : (
+            "Ask an owner to turn them on."
+          )}
+        </p>
+      )}
 
       {running && (
         <p className="mt-3 text-sm text-gray-600">
@@ -127,7 +151,8 @@ export default function AIInsightsPanel() {
       {loading ? (
         <p className="mt-4 text-sm text-gray-600">Loading insights...</p>
       ) : !latest ? (
-        !running && (
+        !running &&
+        child.ai_insights_enabled && (
           <p className="mt-4 text-sm text-gray-600">
             No analysis yet. Run one now, or wait for the daily automatic analysis.
           </p>
@@ -175,7 +200,7 @@ export default function AIInsightsPanel() {
 
           <p className="text-xs text-gray-500">
             AI-generated observations, not medical advice. Discuss medication-related patterns
-            with Yusuf&apos;s doctor.
+            with {child.nickname}&apos;s doctor.
           </p>
         </div>
       )}

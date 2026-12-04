@@ -3,62 +3,31 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useActiveChild } from "../ChildProvider";
 
-type MedicationKey =
-  | "leucovorin"
-  | "speakd_omega3"
-  | "nutrasea_omega3"
-  | "b12"
-  | "nac"
-  | "atomoxetine"
-  | "intuniv"
-  | "vyvanse"
-  | "magnesium"
-  | "allkidz_probiotic";
 type DoseTimeOfDay = "morning" | "evening";
-type DoseUnit = "mg" | "ml" | "mcg" | "gummies";
 
 type DoseChangeRecord = {
   id: string;
-  med_key: MedicationKey;
+  med_key: string;
   time_of_day: DoseTimeOfDay;
   is_active: boolean;
   dose_value: number | null;
-  dose_unit: DoseUnit | null;
+  dose_unit: string | null;
   effective_date: string;
   changed_at: string;
   notes: string | null;
 };
-
-const medicationOptions: { key: MedicationKey; label: string }[] = [
-  { key: "leucovorin", label: "Leucovorin" },
-  { key: "speakd_omega3", label: "Speak+D Omega-3" },
-  { key: "nutrasea_omega3", label: "NutraSea Omega-3" },
-  { key: "b12", label: "B12" },
-  { key: "nac", label: "NAC" },
-  { key: "atomoxetine", label: "Atomoxetine" },
-  { key: "intuniv", label: "Intuniv" },
-  { key: "vyvanse", label: "Vyvanse" },
-  { key: "magnesium", label: "Magnesium" },
-  { key: "allkidz_probiotic", label: "AllKiDz Probiotic" },
-];
 
 const getTorontoDate = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Toronto",
   }).format(new Date());
 
-const getDoseUnitForMedication = (medKey: MedicationKey): DoseUnit =>
-  medKey === "speakd_omega3" || medKey === "nutrasea_omega3"
-    ? "ml"
-    : medKey === "b12"
-      ? "mcg"
-      : medKey === "allkidz_probiotic"
-        ? "gummies"
-        : "mg";
-
 export default function DosesPage() {
-  const [medKey, setMedKey] = useState<MedicationKey>("leucovorin");
+  const { child, canEdit, medications } = useActiveChild();
+  const medicationOptions = medications.filter((med) => med.is_active);
+  const [medKey, setMedKey] = useState<string>(medicationOptions[0]?.key ?? "");
   const [timeOfDay, setTimeOfDay] = useState<DoseTimeOfDay>("morning");
   const [isStopped, setIsStopped] = useState<boolean>(false);
   const [doseValue, setDoseValue] = useState<string>("");
@@ -68,7 +37,7 @@ export default function DosesPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [changes, setChanges] = useState<DoseChangeRecord[]>([]);
-  const selectedUnit = getDoseUnitForMedication(medKey);
+  const selectedUnit = medications.find((med) => med.key === medKey)?.default_unit ?? "mg";
 
   const loadChanges = async () => {
     if (!supabase) {
@@ -85,6 +54,7 @@ export default function DosesPage() {
       .select(
         "id, med_key, time_of_day, is_active, dose_value, dose_unit, effective_date, changed_at, notes",
       )
+      .eq("child_id", child.id)
       .order("effective_date", { ascending: false })
       .order("changed_at", { ascending: false })
       .limit(200);
@@ -110,7 +80,7 @@ export default function DosesPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || !medKey) return;
     const parsedDose = Number.parseFloat(doseValue);
     if (!isStopped && (!Number.isFinite(parsedDose) || parsedDose <= 0)) {
       alert("Dose must be a number greater than 0.");
@@ -119,6 +89,7 @@ export default function DosesPage() {
 
     setIsSaving(true);
     const { error: insertError } = await supabase.from("medication_dose_changes").insert({
+      child_id: child.id,
       med_key: medKey,
       time_of_day: timeOfDay,
       is_active: !isStopped,
@@ -174,15 +145,24 @@ export default function DosesPage() {
               <select
                 id="medKey"
                 value={medKey}
-                onChange={(event) => setMedKey(event.target.value as MedicationKey)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                onChange={(event) => setMedKey(event.target.value)}
+                disabled={medicationOptions.length === 0}
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:bg-gray-100"
               >
+                {medicationOptions.length === 0 && <option value="">No medications yet</option>}
                 {medicationOptions.map((medication) => (
                   <option key={medication.key} value={medication.key}>
                     {medication.label}
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-gray-500">
+                Add or rename medications in{" "}
+                <Link href="/settings#medications" className="font-medium text-slate-700 underline">
+                  Settings
+                </Link>
+                .
+              </p>
             </div>
 
             <div>
@@ -219,8 +199,7 @@ export default function DosesPage() {
                 placeholder="e.g. 10"
               />
               <p className="mt-1 text-xs text-gray-500">
-                Speak+D Omega-3 and NutraSea Omega-3 use ml, B12 uses mcg, AllKiDz Probiotic uses gummies,
-                all other medications use mg.
+                The unit comes from the medication&apos;s settings.
               </p>
             </div>
 
@@ -272,7 +251,7 @@ export default function DosesPage() {
             <div className="sm:col-span-2">
               <button
                 type="submit"
-                disabled={isSaving}
+                disabled={isSaving || !canEdit || !medKey}
                 className="w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {isSaving ? "Saving..." : "Save Dose Change"}
@@ -309,7 +288,7 @@ export default function DosesPage() {
                     <tr key={change.id} className="border-b border-gray-100 text-gray-800">
                       <td className="px-2 py-2">{change.effective_date}</td>
                       <td className="px-2 py-2">
-                        {medicationOptions.find((med) => med.key === change.med_key)?.label ??
+                        {medications.find((med) => med.key === change.med_key)?.label ??
                           change.med_key}
                       </td>
                       <td className="px-2 py-2 capitalize">{change.time_of_day}</td>

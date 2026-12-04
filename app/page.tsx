@@ -3,71 +3,30 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useActiveChild } from "./ChildProvider";
+import TriggerSelect from "./TriggerSelect";
 
 type MoodOption = "" | "Calm" | "Happy" | "Irritable" | "Energetic";
 type StoredMoodOption = Exclude<MoodOption, ""> | "Outburst";
 type AppetiteOption = "" | "Low" | "Normal" | "High";
-type OutburstTriggerOption =
-  | ""
-  | "Brother"
-  | "TV"
-  | "iPad"
-  | "Hunger"
-  | "Fatigue"
-  | "Sensory overload"
-  | "Communication"
-  | "Atomoxetine"
-  | "No Clue";
-type MorningMedicationKey =
-  | "leucovorin"
-  | "speakd_omega3"
-  | "nutrasea_omega3"
-  | "b12"
-  | "nac"
-  | "atomoxetine"
-  | "intuniv"
-  | "vyvanse"
-  | "allkidz_probiotic";
-type EveningMedicationKey =
-  | "atomoxetine"
-  | "intuniv"
-  | "vyvanse"
-  | "leucovorin"
-  | "nac"
-  | "magnesium"
-  | "speakd_omega3"
-  | "nutrasea_omega3"
-  | "allkidz_probiotic";
-type MedicationKey =
-  | "leucovorin"
-  | "speakd_omega3"
-  | "nutrasea_omega3"
-  | "b12"
-  | "nac"
-  | "atomoxetine"
-  | "intuniv"
-  | "vyvanse"
-  | "magnesium"
-  | "allkidz_probiotic";
 type DoseTimeOfDay = "morning" | "evening";
-type DoseUnit = "mg" | "ml" | "mcg" | "gummies";
+type MedicationState = Record<string, boolean>;
 
 type DoseSnapshotEntry = {
   taken: boolean;
   dose_value: number | null;
-  dose_unit: DoseUnit | null;
+  dose_unit: string | null;
   change_id: string | null;
 };
-type MorningDoseSnapshot = Record<MorningMedicationKey, DoseSnapshotEntry>;
-type EveningDoseSnapshot = Record<EveningMedicationKey, DoseSnapshotEntry>;
+type DoseSnapshot = Record<string, DoseSnapshotEntry>;
 
 type DoseChangeRecord = {
   id: string;
-  med_key: MedicationKey;
+  med_key: string;
   time_of_day: DoseTimeOfDay;
   is_active: boolean;
   dose_value: number | null;
-  dose_unit: DoseUnit | null;
+  dose_unit: string | null;
   effective_date: string;
   changed_at: string;
   notes: string | null;
@@ -75,7 +34,7 @@ type DoseChangeRecord = {
 
 type ActiveDoseMap = Partial<
   Record<
-    `${DoseTimeOfDay}:${MedicationKey}`,
+    `${DoseTimeOfDay}:${string}`,
     Pick<DoseChangeRecord, "id" | "dose_value" | "dose_unit" | "effective_date">
   >
 >;
@@ -87,18 +46,18 @@ type DailyLogRecord = {
   morning_had_outburst: boolean;
   morning_outburst_minutes: number | null;
   morning_outburst_time: string | null;
-  morning_outburst_trigger: Exclude<OutburstTriggerOption, ""> | null;
+  morning_outburst_trigger: string | null;
   morning_appetite: Exclude<AppetiteOption, ""> | null;
-  morning_meds: Record<MorningMedicationKey, boolean> | null;
-  morning_doses: MorningDoseSnapshot | null;
+  morning_meds: MedicationState | null;
+  morning_doses: DoseSnapshot | null;
   evening_mood: StoredMoodOption | null;
   evening_had_outburst: boolean;
   evening_outburst_minutes: number | null;
   evening_outburst_time: string | null;
-  evening_outburst_trigger: Exclude<OutburstTriggerOption, ""> | null;
+  evening_outburst_trigger: string | null;
   evening_appetite: Exclude<AppetiteOption, ""> | null;
-  evening_meds: Record<EveningMedicationKey, boolean> | null;
-  evening_doses: EveningDoseSnapshot | null;
+  evening_meds: MedicationState | null;
+  evening_doses: DoseSnapshot | null;
   notes: string | null;
 };
 
@@ -109,81 +68,26 @@ type DailyOutburstRow = {
   occurrence_order: number;
   outburst_time: string | null;
   outburst_minutes: number | null;
-  outburst_trigger: Exclude<OutburstTriggerOption, ""> | null;
+  outburst_trigger: string | null;
 };
 
 type OutburstEntry = {
   localId: string;
   time: string;
   duration: string;
-  trigger: OutburstTriggerOption;
+  trigger: string;
 };
 
-const initialMorningMeds: Record<MorningMedicationKey, boolean> = {
-  leucovorin: false,
-  speakd_omega3: false,
-  nutrasea_omega3: false,
-  b12: false,
-  nac: false,
-  atomoxetine: false,
-  intuniv: false,
-  vyvanse: false,
-  allkidz_probiotic: false,
-};
-
-const initialEveningMeds: Record<EveningMedicationKey, boolean> = {
-  atomoxetine: false,
-  intuniv: false,
-  vyvanse: false,
-  leucovorin: false,
-  nac: false,
-  magnesium: false,
-  speakd_omega3: false,
-  nutrasea_omega3: false,
-  allkidz_probiotic: false,
-};
-
-const morningMedicationOptions: { key: MorningMedicationKey; label: string }[] = [
-  { key: "leucovorin", label: "Leucovorin" },
-  { key: "speakd_omega3", label: "Speak+D Omega-3" },
-  { key: "nutrasea_omega3", label: "NutraSea Omega-3" },
-  { key: "b12", label: "B12" },
-  { key: "nac", label: "NAC" },
-  { key: "atomoxetine", label: "Atomoxetine" },
-  { key: "intuniv", label: "Intuniv" },
-  { key: "vyvanse", label: "Vyvanse" },
-  { key: "allkidz_probiotic", label: "AllKiDz Probiotic" },
-];
-
-const eveningMedicationOptions: { key: EveningMedicationKey; label: string }[] = [
-  { key: "atomoxetine", label: "Atomoxetine" },
-  { key: "intuniv", label: "Intuniv" },
-  { key: "vyvanse", label: "Vyvanse" },
-  { key: "leucovorin", label: "Leucovorin" },
-  { key: "nac", label: "NAC" },
-  { key: "magnesium", label: "Magnesium" },
-  { key: "speakd_omega3", label: "Speak+D Omega-3" },
-  { key: "nutrasea_omega3", label: "NutraSea Omega-3" },
-  { key: "allkidz_probiotic", label: "AllKiDz Probiotic" },
-];
+const DAILY_LOG_COLUMNS =
+  "log_date, sleep_quality, morning_mood, morning_had_outburst, morning_outburst_minutes, morning_outburst_time, morning_outburst_trigger, morning_appetite, morning_meds, morning_doses, evening_mood, evening_had_outburst, evening_outburst_minutes, evening_outburst_time, evening_outburst_trigger, evening_appetite, evening_meds, evening_doses, notes";
+const OUTBURST_COLUMNS =
+  "id, log_date, period, occurrence_order, outburst_time, outburst_minutes, outburst_trigger";
 
 const outburstTimeOptions = Array.from({ length: 48 }, (_, index) => {
   const hour = Math.floor(index / 2);
   const minute = index % 2 === 0 ? "00" : "30";
   return `${hour.toString().padStart(2, "0")}:${minute}`;
 });
-
-const outburstTriggerOptions: Exclude<OutburstTriggerOption, "">[] = [
-  "Brother",
-  "TV",
-  "iPad",
-  "Hunger",
-  "Fatigue",
-  "Sensory overload",
-  "Communication",
-  "Atomoxetine",
-  "No Clue",
-];
 
 const createOutburstEntry = (): OutburstEntry => ({
   localId:
@@ -236,7 +140,7 @@ const aggregateOutburstsForLegacyFields = (entries: OutburstEntry[]) => {
       hadOutburst: false,
       minutes: null as number | null,
       time: null as string | null,
-      trigger: null as Exclude<OutburstTriggerOption, ""> | null,
+      trigger: null as string | null,
     };
   }
 
@@ -255,7 +159,7 @@ const aggregateOutburstsForLegacyFields = (entries: OutburstEntry[]) => {
     hadOutburst: true,
     minutes: durationSum > 0 ? durationSum : null,
     time: earliestWithTime?.time ? toTorontoTimeWithOffset(earliestWithTime.time) : null,
-    trigger: firstTrigger ? (firstTrigger as Exclude<OutburstTriggerOption, "">) : null,
+    trigger: firstTrigger || null,
   };
 };
 
@@ -278,41 +182,17 @@ const fromStoredTimeToDropdown = (value: string | null) => {
 const sanitizeStoredMood = (value: StoredMoodOption | null): Exclude<MoodOption, ""> | "" =>
   !value || value === "Outburst" ? "" : value;
 
-const normalizeMorningMeds = (
-  value: DailyLogRecord["morning_meds"],
-): Record<MorningMedicationKey, boolean> => {
-  const legacyMeds = value as Record<string, boolean> | null;
+const emptyMeds = (keys: string[]): MedicationState =>
+  Object.fromEntries(keys.map((key) => [key, false]));
 
-  return {
-  leucovorin: Boolean(value?.leucovorin),
-  speakd_omega3: Boolean(value?.speakd_omega3 ?? legacyMeds?.omega3),
-  nutrasea_omega3: Boolean(value?.nutrasea_omega3),
-  b12: Boolean(value?.b12),
-  nac: Boolean(value?.nac),
-  atomoxetine: Boolean(value?.atomoxetine),
-  intuniv: Boolean(value?.intuniv),
-  vyvanse: Boolean(value?.vyvanse),
-  allkidz_probiotic: Boolean(value?.allkidz_probiotic),
-  };
-};
-
-const normalizeEveningMeds = (
-  value: DailyLogRecord["evening_meds"],
-): Record<EveningMedicationKey, boolean> => {
-  const legacyMeds = value as Record<string, boolean> | null;
-
-  return {
-  atomoxetine: Boolean(value?.atomoxetine),
-  intuniv: Boolean(value?.intuniv),
-  vyvanse: Boolean(value?.vyvanse),
-  leucovorin: Boolean(value?.leucovorin),
-  nac: Boolean(value?.nac),
-  magnesium: Boolean(value?.magnesium),
-  speakd_omega3: Boolean(value?.speakd_omega3 ?? legacyMeds?.omega3),
-  nutrasea_omega3: Boolean(value?.nutrasea_omega3),
-  allkidz_probiotic: Boolean(value?.allkidz_probiotic),
-  };
-};
+const normalizeMeds = (value: MedicationState | null, keys: string[]): MedicationState =>
+  Object.fromEntries(
+    keys.map((key) => [
+      key,
+      // Early logs stored Speak+D Omega-3 under the key "omega3".
+      Boolean(value?.[key] ?? (key === "speakd_omega3" ? value?.omega3 : undefined)),
+    ]),
+  );
 
 const hasAnyMedication = (meds: Record<string, boolean> | null) =>
   !!meds && Object.values(meds).some(Boolean);
@@ -320,33 +200,31 @@ const hasAnyMedication = (meds: Record<string, boolean> | null) =>
 const getActiveDose = (
   activeDoses: ActiveDoseMap,
   timeOfDay: DoseTimeOfDay,
-  medKey: MedicationKey,
+  medKey: string,
 ) => activeDoses[`${timeOfDay}:${medKey}`];
 
-const pruneMedsByActiveDose = <T extends MedicationKey>(
-  meds: Record<T, boolean> | null,
+const pruneMedsByActiveDose = (
+  meds: MedicationState | null,
   timeOfDay: DoseTimeOfDay,
   activeDoses: ActiveDoseMap,
-): Record<T, boolean> | null => {
+): MedicationState | null => {
   if (!meds) return null;
 
   const entries = Object.entries(meds).map(([medKey, taken]) => [
     medKey,
-    getActiveDose(activeDoses, timeOfDay, medKey as MedicationKey)?.dose_value != null
-      ? taken
-      : false,
+    getActiveDose(activeDoses, timeOfDay, medKey)?.dose_value != null ? taken : false,
   ]);
 
-  return Object.fromEntries(entries) as Record<T, boolean>;
+  return Object.fromEntries(entries);
 };
 
-const buildDoseSnapshot = <T extends MedicationKey>(
-  meds: Record<T, boolean>,
+const buildDoseSnapshot = (
+  meds: MedicationState,
   timeOfDay: DoseTimeOfDay,
   activeDoses: ActiveDoseMap,
-): Record<T, DoseSnapshotEntry> => {
+): DoseSnapshot => {
   const entries = Object.entries(meds).map(([medKey, taken]) => {
-    const activeDose = getActiveDose(activeDoses, timeOfDay, medKey as MedicationKey);
+    const activeDose = getActiveDose(activeDoses, timeOfDay, medKey);
     return [
       medKey,
       {
@@ -358,7 +236,7 @@ const buildDoseSnapshot = <T extends MedicationKey>(
     ];
   });
 
-  return Object.fromEntries(entries) as Record<T, DoseSnapshotEntry>;
+  return Object.fromEntries(entries);
 };
 
 const SavedBadge = () => (
@@ -368,6 +246,8 @@ const SavedBadge = () => (
 );
 
 export default function Home() {
+  const { child, canEdit, medications } = useActiveChild();
+  const medicationKeys = useMemo(() => medications.map((med) => med.key), [medications]);
   const torontoToday = getTorontoDate();
   const [sleepQuality, setSleepQuality] = useState<number>(0);
   const [morningMood, setMorningMood] = useState<MoodOption>("");
@@ -378,10 +258,8 @@ export default function Home() {
   const [eveningOutbursts, setEveningOutbursts] = useState<OutburstEntry[]>([]);
   const [morningAppetite, setMorningAppetite] = useState<AppetiteOption>("");
   const [eveningAppetite, setEveningAppetite] = useState<AppetiteOption>("");
-  const [morningMeds, setMorningMeds] =
-    useState<Record<MorningMedicationKey, boolean>>(initialMorningMeds);
-  const [eveningMeds, setEveningMeds] =
-    useState<Record<EveningMedicationKey, boolean>>(initialEveningMeds);
+  const [morningMeds, setMorningMeds] = useState<MedicationState>(() => emptyMeds(medicationKeys));
+  const [eveningMeds, setEveningMeds] = useState<MedicationState>(() => emptyMeds(medicationKeys));
   const [notes, setNotes] = useState<string>("");
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingToday, setIsLoadingToday] = useState<boolean>(true);
@@ -393,17 +271,19 @@ export default function Home() {
   const [eveningMedsTouched, setEveningMedsTouched] = useState<boolean>(false);
   const filteredMorningMedicationOptions = useMemo(
     () =>
-      morningMedicationOptions.filter(
-        (med) => getActiveDose(activeDoses, "morning", med.key)?.dose_value != null,
+      medications.filter(
+        (med) =>
+          med.is_active && getActiveDose(activeDoses, "morning", med.key)?.dose_value != null,
       ),
-    [activeDoses],
+    [activeDoses, medications],
   );
   const filteredEveningMedicationOptions = useMemo(
     () =>
-      eveningMedicationOptions.filter(
-        (med) => getActiveDose(activeDoses, "evening", med.key)?.dose_value != null,
+      medications.filter(
+        (med) =>
+          med.is_active && getActiveDose(activeDoses, "evening", med.key)?.dose_value != null,
       ),
-    [activeDoses],
+    [activeDoses, medications],
   );
 
   const applyRecordToForm = (
@@ -420,8 +300,8 @@ export default function Home() {
       setEveningOutbursts([]);
       setMorningAppetite("");
       setEveningAppetite("");
-      setMorningMeds({ ...initialMorningMeds });
-      setEveningMeds({ ...initialEveningMeds });
+      setMorningMeds(emptyMeds(medicationKeys));
+      setEveningMeds(emptyMeds(medicationKeys));
       setNotes("");
       setMorningMedsTouched(false);
       setEveningMedsTouched(false);
@@ -435,7 +315,7 @@ export default function Home() {
         localId: row.id,
         time: fromStoredTimeToDropdown(row.outburst_time),
         duration: row.outburst_minutes != null ? String(row.outburst_minutes) : "",
-        trigger: (row.outburst_trigger ?? "") as OutburstTriggerOption,
+        trigger: row.outburst_trigger ?? "",
       }));
     const eveningRows = outburstRows
       .filter((row) => row.period === "evening")
@@ -444,7 +324,7 @@ export default function Home() {
         localId: row.id,
         time: fromStoredTimeToDropdown(row.outburst_time),
         duration: row.outburst_minutes != null ? String(row.outburst_minutes) : "",
-        trigger: (row.outburst_trigger ?? "") as OutburstTriggerOption,
+        trigger: row.outburst_trigger ?? "",
       }));
 
     const legacyMorningEntry =
@@ -457,7 +337,7 @@ export default function Home() {
                 record.morning_outburst_minutes != null
                   ? String(record.morning_outburst_minutes)
                   : "",
-              trigger: (record.morning_outburst_trigger ?? "") as OutburstTriggerOption,
+              trigger: record.morning_outburst_trigger ?? "",
             } satisfies OutburstEntry,
           ]
         : [];
@@ -471,7 +351,7 @@ export default function Home() {
                 record.evening_outburst_minutes != null
                   ? String(record.evening_outburst_minutes)
                   : "",
-              trigger: (record.evening_outburst_trigger ?? "") as OutburstTriggerOption,
+              trigger: record.evening_outburst_trigger ?? "",
             } satisfies OutburstEntry,
           ]
         : [];
@@ -498,8 +378,8 @@ export default function Home() {
     setEveningOutbursts(resolvedEveningOutbursts);
     setMorningAppetite(record.morning_appetite ?? "");
     setEveningAppetite(record.evening_appetite ?? "");
-    setMorningMeds(normalizeMorningMeds(record.morning_meds));
-    setEveningMeds(normalizeEveningMeds(record.evening_meds));
+    setMorningMeds(normalizeMeds(record.morning_meds, medicationKeys));
+    setEveningMeds(normalizeMeds(record.evening_meds, medicationKeys));
     setNotes(record.notes ?? "");
     setMorningMedsTouched(false);
     setEveningMedsTouched(false);
@@ -520,9 +400,8 @@ export default function Home() {
       const [dailyLogResult, doseChangesResult, outburstsResult] = await Promise.all([
         supabase
           .from("daily_logs")
-          .select(
-            "log_date, sleep_quality, morning_mood, morning_had_outburst, morning_outburst_minutes, morning_outburst_time, morning_outburst_trigger, morning_appetite, morning_meds, morning_doses, evening_mood, evening_had_outburst, evening_outburst_minutes, evening_outburst_time, evening_outburst_trigger, evening_appetite, evening_meds, evening_doses, notes",
-          )
+          .select(DAILY_LOG_COLUMNS)
+          .eq("child_id", child.id)
           .eq("log_date", selectedLogDate)
           .maybeSingle(),
         supabase
@@ -530,14 +409,14 @@ export default function Home() {
           .select(
             "id, med_key, time_of_day, is_active, dose_value, dose_unit, effective_date, changed_at, notes",
           )
+          .eq("child_id", child.id)
           .lte("effective_date", selectedLogDate)
           .order("effective_date", { ascending: false })
           .order("changed_at", { ascending: false }),
         supabase
           .from("daily_log_outbursts")
-          .select(
-            "id, log_date, period, occurrence_order, outburst_time, outburst_minutes, outburst_trigger",
-          )
+          .select(OUTBURST_COLUMNS)
+          .eq("child_id", child.id)
           .eq("log_date", selectedLogDate)
           .order("period", { ascending: true })
           .order("occurrence_order", { ascending: true }),
@@ -557,7 +436,7 @@ export default function Home() {
       if (!doseChangesResult.error && doseChangesResult.data) {
         const sortedChanges = doseChangesResult.data as DoseChangeRecord[];
         const active: ActiveDoseMap = {};
-        const seen = new Set<`${DoseTimeOfDay}:${MedicationKey}`>();
+        const seen = new Set<`${DoseTimeOfDay}:${string}`>();
 
         sortedChanges.forEach((change) => {
           const key = `${change.time_of_day}:${change.med_key}` as const;
@@ -580,9 +459,9 @@ export default function Home() {
     };
 
     void loadSelectedDateLog();
-  }, [selectedLogDate]);
+  }, [selectedLogDate, child.id]);
 
-  const handleMorningMedicationChange = (key: MorningMedicationKey) => {
+  const handleMorningMedicationChange = (key: string) => {
     setMorningMedsTouched(true);
     setMorningMeds((prev) => ({
       ...prev,
@@ -590,7 +469,7 @@ export default function Home() {
     }));
   };
 
-  const handleEveningMedicationChange = (key: EveningMedicationKey) => {
+  const handleEveningMedicationChange = (key: string) => {
     setEveningMedsTouched(true);
     setEveningMeds((prev) => ({
       ...prev,
@@ -732,22 +611,8 @@ export default function Home() {
     };
 
     try {
-      const { error, data } = await supabase
-        .from("daily_logs")
-        .upsert(payload, { onConflict: "log_date" })
-        .select(
-          "log_date, sleep_quality, morning_mood, morning_had_outburst, morning_outburst_minutes, morning_outburst_time, morning_outburst_trigger, morning_appetite, morning_meds, morning_doses, evening_mood, evening_had_outburst, evening_outburst_minutes, evening_outburst_time, evening_outburst_trigger, evening_appetite, evening_meds, evening_doses, notes",
-        )
-        .single();
-
-      if (error) {
-        alert(`Failed to save log: ${error.message}`);
-        return;
-      }
-
       const outburstRowsPayload = [
         ...morningEntriesForSave.map((entry, index) => ({
-          log_date: selectedLogDate,
           period: "morning" as const,
           occurrence_order: index,
           outburst_time: entry.time ? toTorontoTimeWithOffset(entry.time) : null,
@@ -755,7 +620,6 @@ export default function Home() {
           outburst_trigger: entry.trigger || null,
         })),
         ...eveningEntriesForSave.map((entry, index) => ({
-          log_date: selectedLogDate,
           period: "evening" as const,
           occurrence_order: index,
           outburst_time: entry.time ? toTorontoTimeWithOffset(entry.time) : null,
@@ -769,29 +633,25 @@ export default function Home() {
           entry.outburst_trigger != null,
       );
 
-      const { error: deleteOutburstsError } = await supabase
-        .from("daily_log_outbursts")
-        .delete()
-        .eq("log_date", selectedLogDate);
+      // One database call saves the log and replaces its outbursts together.
+      const { error, data } = await supabase.rpc("save_daily_log", {
+        p_child_id: child.id,
+        p_log_date: selectedLogDate,
+        p_log: payload,
+        p_outbursts: outburstRowsPayload,
+      });
 
-      if (deleteOutburstsError) {
-        alert(`Saved log, but failed to refresh outbursts: ${deleteOutburstsError.message}`);
-      } else if (outburstRowsPayload.length > 0) {
-        const { error: insertOutburstsError } = await supabase
-          .from("daily_log_outbursts")
-          .insert(outburstRowsPayload);
-        if (insertOutburstsError) {
-          alert(`Saved log, but failed to save outbursts: ${insertOutburstsError.message}`);
-        }
+      if (error) {
+        alert(`Failed to save log: ${error.message}`);
+        return;
       }
 
       const savedRecord = data as DailyLogRecord;
       setTodaysLog(savedRecord);
       const { data: refreshedOutbursts } = await supabase
         .from("daily_log_outbursts")
-        .select(
-          "id, log_date, period, occurrence_order, outburst_time, outburst_minutes, outburst_trigger",
-        )
+        .select(OUTBURST_COLUMNS)
+        .eq("child_id", child.id)
         .eq("log_date", selectedLogDate)
         .order("period", { ascending: true })
         .order("occurrence_order", { ascending: true });
@@ -810,7 +670,7 @@ export default function Home() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              Yusuf&apos;s Daily Log
+              {child.nickname}&apos;s Daily Log
             </h1>
             <p className="mt-1 text-sm text-gray-500">
               Record key updates from today in one place.
@@ -963,7 +823,7 @@ export default function Home() {
                     }
                     className="h-4 w-4 rounded border-gray-300 text-slate-900 focus:ring-slate-600"
                   />
-                  Yusuf had outburst?
+                  {child.nickname} had an outburst?
                   {todaysLog?.morning_had_outburst && <SavedBadge />}
                 </label>
               </div>
@@ -1017,24 +877,12 @@ export default function Home() {
                             Potential Trigger
                             {todaysLog?.morning_outburst_trigger && index === 0 && <SavedBadge />}
                           </label>
-                          <select
+                          <TriggerSelect
                             value={entry.trigger}
-                            onChange={(event) =>
-                              updateMorningOutburstEntry(
-                                entry.localId,
-                                "trigger",
-                                event.target.value,
-                              )
+                            onChange={(label) =>
+                              updateMorningOutburstEntry(entry.localId, "trigger", label)
                             }
-                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300"
-                          >
-                            <option value="">Select trigger</option>
-                            {outburstTriggerOptions.map((trigger) => (
-                              <option key={trigger} value={trigger}>
-                                {trigger}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                         <div>
                           <label className="mb-2 block text-sm font-medium text-gray-700">
@@ -1113,12 +961,8 @@ export default function Home() {
                       >
                         <input
                           type="checkbox"
-                          checked={morningMeds[med.key as MorningMedicationKey]}
-                          onChange={() =>
-                            handleMorningMedicationChange(
-                              med.key as MorningMedicationKey,
-                            )
-                          }
+                          checked={Boolean(morningMeds[med.key])}
+                          onChange={() => handleMorningMedicationChange(med.key)}
                           className="h-4 w-4 rounded border-gray-300 text-slate-900 focus:ring-slate-600"
                         />
                         <span className="text-sm text-gray-700">
@@ -1175,7 +1019,7 @@ export default function Home() {
                     }
                     className="h-4 w-4 rounded border-gray-300 text-slate-900 focus:ring-slate-600"
                   />
-                  Yusuf had outburst?
+                  {child.nickname} had an outburst?
                   {todaysLog?.evening_had_outburst && <SavedBadge />}
                 </label>
               </div>
@@ -1229,24 +1073,12 @@ export default function Home() {
                             Potential Trigger
                             {todaysLog?.evening_outburst_trigger && index === 0 && <SavedBadge />}
                           </label>
-                          <select
+                          <TriggerSelect
                             value={entry.trigger}
-                            onChange={(event) =>
-                              updateEveningOutburstEntry(
-                                entry.localId,
-                                "trigger",
-                                event.target.value,
-                              )
+                            onChange={(label) =>
+                              updateEveningOutburstEntry(entry.localId, "trigger", label)
                             }
-                            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300"
-                          >
-                            <option value="">Select trigger</option>
-                            {outburstTriggerOptions.map((trigger) => (
-                              <option key={trigger} value={trigger}>
-                                {trigger}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
                         <div>
                           <label className="mb-2 block text-sm font-medium text-gray-700">
@@ -1325,12 +1157,8 @@ export default function Home() {
                       >
                         <input
                           type="checkbox"
-                          checked={eveningMeds[med.key as EveningMedicationKey]}
-                          onChange={() =>
-                            handleEveningMedicationChange(
-                              med.key as EveningMedicationKey,
-                            )
-                          }
+                          checked={Boolean(eveningMeds[med.key])}
+                          onChange={() => handleEveningMedicationChange(med.key)}
                           className="h-4 w-4 rounded border-gray-300 text-slate-900 focus:ring-slate-600"
                         />
                         <span className="text-sm text-gray-700">
@@ -1369,9 +1197,14 @@ export default function Home() {
             />
           </section>
 
+          {!canEdit && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              You have view-only access to {child.nickname}&apos;s log.
+            </p>
+          )}
           <button
             type="submit"
-            disabled={isSaving || isLoadingToday}
+            disabled={isSaving || isLoadingToday || !canEdit}
             className="w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isSaving ? "Saving..." : "Save Daily Log"}

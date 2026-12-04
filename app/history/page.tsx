@@ -20,32 +20,15 @@ import {
   YAxis,
 } from "recharts";
 import { supabase } from "@/lib/supabase";
+import { colorForTrigger } from "@/lib/shared/children";
+import { useActiveChild } from "../ChildProvider";
 import AIInsightsPanel from "./AIInsightsPanel";
 
 type MoodOption = "Calm" | "Happy" | "Irritable" | "Energetic";
 type AppetiteOption = "Low" | "Normal" | "High";
-type OutburstTriggerOption =
-  | "Brother"
-  | "TV"
-  | "iPad"
-  | "Hunger"
-  | "Fatigue"
-  | "Sensory overload"
-  | "Communication"
-  | "Atomoxetine"
-  | "No Clue";
-type MedicationKey =
-  | "leucovorin"
-  | "speakd_omega3"
-  | "nutrasea_omega3"
-  | "b12"
-  | "nac"
-  | "atomoxetine"
-  | "intuniv"
-  | "vyvanse"
-  | "magnesium"
-  | "allkidz_probiotic";
-type MedicationState = Partial<Record<MedicationKey, boolean>>;
+type OutburstTriggerOption = string;
+type MedicationKey = string;
+type MedicationState = Record<MedicationKey, boolean>;
 type DoseTimeOfDay = "morning" | "evening";
 
 type DailyLogRow = {
@@ -166,18 +149,6 @@ const moodColorMap: Record<MoodOption, string> = {
   Energetic: "#a78bfa",
 };
 
-const triggerColorMap: Record<OutburstTriggerOption, string> = {
-  Brother: "#3b82f6",
-  TV: "#22c55e",
-  iPad: "#8b5cf6",
-  Hunger: "#f97316",
-  Fatigue: "#64748b",
-  "Sensory overload": "#ec4899",
-  Communication: "#f59e0b",
-  Atomoxetine: "#14b8a6",
-  "No Clue": "#a3a3a3",
-};
-
 const formatDateShort = (value: string) => {
   const date = new Date(`${value}T00:00:00`);
   return new Intl.DateTimeFormat("en-CA", {
@@ -221,23 +192,18 @@ const getTorontoDateString = () =>
     timeZone: "America/Toronto",
   }).format(new Date());
 
-const medicationRows: { key: MedicationKey; label: string }[] = [
-  { key: "b12", label: "B12" },
-  { key: "nac", label: "NAC" },
-  { key: "atomoxetine", label: "Atomoxetine" },
-  { key: "intuniv", label: "Intuniv" },
-  { key: "vyvanse", label: "Vyvanse" },
-  { key: "leucovorin", label: "Leucovorin" },
-  { key: "speakd_omega3", label: "Speak+D Omega-3" },
-  { key: "nutrasea_omega3", label: "NutraSea Omega-3" },
-  { key: "magnesium", label: "Magnesium" },
-  { key: "allkidz_probiotic", label: "AllKiDz Probiotic" },
-];
-const medicationLabelByKey: Record<MedicationKey, string> = Object.fromEntries(
-  medicationRows.map((row) => [row.key, row.label]),
-) as Record<MedicationKey, string>;
-
 export default function HistoryPage() {
+  const { child, medications, triggers } = useActiveChild();
+  const medicationRows = useMemo(
+    () => medications.filter((med) => med.is_active),
+    [medications],
+  );
+  const triggerColorFor = useMemo(() => {
+    const savedColors = new Map(
+      triggers.map((trigger) => [trigger.label.toLowerCase(), trigger.color]),
+    );
+    return (label: string) => colorForTrigger(label, savedColors.get(label.toLowerCase()));
+  }, [triggers]);
   const [rows, setRows] = useState<ChartRow[]>([]);
   const [trainingItems, setTrainingItems] = useState<TrainingPlanItemRow[]>([]);
   const [trainingLogs, setTrainingLogs] = useState<TrainingProgressRow[]>([]);
@@ -261,18 +227,22 @@ export default function HistoryPage() {
           .select(
             "log_date, sleep_quality, morning_outburst_time, morning_outburst_minutes, morning_outburst_trigger, evening_outburst_time, evening_outburst_minutes, evening_outburst_trigger, evening_appetite, morning_mood, evening_mood, morning_meds, evening_meds",
           )
+          .eq("child_id", child.id)
           .order("log_date", { ascending: true }),
         supabase
           .from("medication_dose_changes")
-          .select("effective_date, time_of_day, med_key"),
+          .select("effective_date, time_of_day, med_key")
+          .eq("child_id", child.id),
         supabase
           .from("training_plan_items")
-          .select("id, plan_id, title")
+          .select("id, plan_id, title, training_plans!inner(child_id)")
+          .eq("training_plans.child_id", child.id)
           .order("sort_order", { ascending: true })
           .order("created_at", { ascending: true }),
         supabase
           .from("training_plan_progress")
-          .select("log_date, training_item_id, is_done")
+          .select("log_date, training_item_id, is_done, training_plan_items!inner(training_plans!inner(child_id))")
+          .eq("training_plan_items.training_plans.child_id", child.id)
           .order("log_date", { ascending: true }),
       ]);
 
@@ -300,12 +270,13 @@ export default function HistoryPage() {
         return;
       }
 
+      const medicationLabelByKey = new Map(medications.map((med) => [med.key, med.label]));
       const medicationChangeNames = new Map<`${string}:${DoseTimeOfDay}`, Set<string>>();
 
       (medicationChangesResult.data as MedicationDoseChangeRow[]).forEach((change) => {
         const key = `${change.effective_date}:${change.time_of_day}` as const;
         const labels = medicationChangeNames.get(key) ?? new Set<string>();
-        labels.add(medicationLabelByKey[change.med_key] ?? change.med_key);
+        labels.add(medicationLabelByKey.get(change.med_key) ?? change.med_key);
         medicationChangeNames.set(key, labels);
       });
 
@@ -370,7 +341,7 @@ export default function HistoryPage() {
     };
 
     void fetchLogs();
-  }, []);
+  }, [child.id, medications]);
 
   const hasData = useMemo(() => rows.length > 0, [rows]);
   const last30DayStart = useMemo(() => {
@@ -514,33 +485,24 @@ export default function HistoryPage() {
   }, [last30DayStart, rows]);
   const triggerFrequencyData = useMemo(() => {
     const minTimestamp = last30DayStart.getTime();
-    const counts: Record<OutburstTriggerOption, number> = {
-      Brother: 0,
-      TV: 0,
-      iPad: 0,
-      Hunger: 0,
-      Fatigue: 0,
-      "Sensory overload": 0,
-      Communication: 0,
-      Atomoxetine: 0,
-      "No Clue": 0,
+    const counts = new Map<OutburstTriggerOption, number>();
+    const addCount = (trigger: OutburstTriggerOption | null) => {
+      if (trigger) counts.set(trigger, (counts.get(trigger) ?? 0) + 1);
     };
 
     rows.forEach((row) => {
       const timestamp = new Date(`${row.date}T00:00:00`).getTime();
       if (timestamp < minTimestamp) return;
-      if (row.morningOutburstTrigger) counts[row.morningOutburstTrigger] += 1;
-      if (row.eveningOutburstTrigger) counts[row.eveningOutburstTrigger] += 1;
+      addCount(row.morningOutburstTrigger);
+      addCount(row.eveningOutburstTrigger);
     });
 
-    return (Object.keys(counts) as OutburstTriggerOption[])
-      .map((trigger) => ({
-        name: trigger,
-        value: counts[trigger],
-        color: triggerColorMap[trigger],
-      }))
-      .filter((item) => item.value > 0);
-  }, [last30DayStart, rows]);
+    return Array.from(counts, ([trigger, value]) => ({
+      name: trigger,
+      value,
+      color: triggerColorFor(trigger),
+    })).sort((a, b) => b.value - a.value);
+  }, [last30DayStart, rows, triggerColorFor]);
   const last7Dates = useMemo(() => {
     const torontoToday = new Date(`${getTorontoDateString()}T00:00:00`);
     return Array.from({ length: 7 }, (_, index) => {
@@ -557,9 +519,8 @@ export default function HistoryPage() {
     row: ChartRow | undefined,
     medication: MedicationKey,
  ) => {
-  const legacyMeds = row?.morningMeds as Record<string, boolean> | undefined;
   return medication === "speakd_omega3"
-    ? Boolean(row?.morningMeds?.speakd_omega3 ?? legacyMeds?.omega3)
+    ? Boolean(row?.morningMeds?.speakd_omega3 ?? row?.morningMeds?.omega3)
     : Boolean(row?.morningMeds?.[medication]);
 };
 
@@ -567,9 +528,8 @@ export default function HistoryPage() {
     row: ChartRow | undefined,
     medication: MedicationKey,
  ) => {
-  const legacyMeds = row?.eveningMeds as Record<string, boolean> | undefined;
   return medication === "speakd_omega3"
-    ? Boolean(row?.eveningMeds?.speakd_omega3 ?? legacyMeds?.omega3)
+    ? Boolean(row?.eveningMeds?.speakd_omega3 ?? row?.eveningMeds?.omega3)
     : Boolean(row?.eveningMeds?.[medication]);
 };
 
@@ -1197,7 +1157,7 @@ export default function HistoryPage() {
                       />
                       <Scatter data={triggerTimelineData} dataKey="outburstTimeMinutes">
                         {triggerTimelineData.map((point, index) => (
-                          <Cell key={`${point.date}-${point.period}-${index}`} fill={triggerColorMap[point.trigger]} />
+                          <Cell key={`${point.date}-${point.period}-${index}`} fill={triggerColorFor(point.trigger)} />
                         ))}
                       </Scatter>
                     </ScatterChart>

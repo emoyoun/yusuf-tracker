@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useActiveChild } from "../ChildProvider";
 
 type Checklist = {
   id: string;
@@ -21,7 +22,18 @@ type ChecklistItem = {
 
 const TRAINING_SLUG = "daily-training-with-yusuf";
 
+const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "checklist";
+
 export default function ChecklistsPage() {
+  const { child, canEdit } = useActiveChild();
+  const [newChecklistName, setNewChecklistName] = useState<string>("");
+  const [isCreatingChecklist, setIsCreatingChecklist] = useState<boolean>(false);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [selectedChecklistId, setSelectedChecklistId] = useState<string>("");
   const [items, setItems] = useState<ChecklistItem[]>([]);
@@ -52,6 +64,7 @@ export default function ChecklistsPage() {
       const { data, error: queryError } = await supabase
         .from("checklists")
         .select("id, name, slug")
+        .eq("child_id", child.id)
         .neq("slug", TRAINING_SLUG)
         .order("name", { ascending: true });
 
@@ -69,7 +82,33 @@ export default function ChecklistsPage() {
     };
 
     void loadChecklists();
-  }, []);
+  }, [child.id]);
+
+  const handleCreateChecklist = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) return;
+
+    const name = newChecklistName.trim();
+    if (!name) return;
+
+    setIsCreatingChecklist(true);
+    const { data, error: insertError } = await supabase
+      .from("checklists")
+      .insert({ child_id: child.id, name, slug: `${slugify(name)}-${Date.now().toString(36)}` })
+      .select("id, name, slug")
+      .single();
+    setIsCreatingChecklist(false);
+
+    if (insertError) {
+      alert(`Failed to create checklist: ${insertError.message}`);
+      return;
+    }
+
+    const created = data as Checklist;
+    setChecklists((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+    setSelectedChecklistId(created.id);
+    setNewChecklistName("");
+  };
 
   useEffect(() => {
     const loadItems = async () => {
@@ -180,7 +219,7 @@ export default function ChecklistsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-                Yusuf&apos;s Checklists
+                {child.nickname}&apos;s Checklists
               </h1>
               <p className="mt-1 text-sm text-gray-600">
                 Pick a checklist and manage items directly from here.
@@ -220,6 +259,26 @@ export default function ChecklistsPage() {
                   </option>
                 ))}
               </select>
+              {canEdit && (
+                <form onSubmit={handleCreateChecklist} className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    value={newChecklistName}
+                    onChange={(event) => setNewChecklistName(event.target.value)}
+                    placeholder="New checklist name"
+                    aria-label="New checklist name"
+                    maxLength={60}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingChecklist || !newChecklistName.trim()}
+                    className="whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:bg-gray-100"
+                  >
+                    {isCreatingChecklist ? "Creating..." : "New checklist"}
+                  </button>
+                </form>
+              )}
             </div>
 
             <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
@@ -234,12 +293,12 @@ export default function ChecklistsPage() {
                     value={newItemLabel}
                     onChange={(event) => setNewItemLabel(event.target.value)}
                     placeholder="e.g. Noise-canceling headphones"
-                    disabled={!selectedChecklistId || isSavingItem}
+                    disabled={!selectedChecklistId || isSavingItem || !canEdit}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:cursor-not-allowed disabled:bg-gray-100"
                   />
                   <button
                     type="submit"
-                    disabled={!selectedChecklistId || isSavingItem}
+                    disabled={!selectedChecklistId || isSavingItem || !canEdit}
                     className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-400"
                   >
                     {isSavingItem ? "Adding..." : "Add"}
@@ -295,7 +354,7 @@ export default function ChecklistsPage() {
                       <button
                         type="button"
                         onClick={() => void handleDeleteItem(item.id)}
-                        disabled={deletingItemId === item.id}
+                        disabled={deletingItemId === item.id || !canEdit}
                         className="rounded-lg border border-red-300 px-2 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {deletingItemId === item.id ? "Deleting..." : "Delete"}
